@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! SigmaOS-direct-rendering-infrastructure: direct rendering infrastructure component model.
 //!
 //! Real implementation: infrastructures, events, validation, deterministic storage.
