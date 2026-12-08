@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! SigmaOS-direct-rendering-infrastructure — DRM/KMS/GBM inventory.
 //!
 //! Enumerates /dev/dri devices, /sys/class/drm connectors + modes,
