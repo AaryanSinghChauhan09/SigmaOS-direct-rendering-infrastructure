@@ -96,14 +96,19 @@ pub fn connectors() -> Vec<Connector> {
     };
     for e in rd.flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
-        // connectors end with -N where N is digit, e.g. eDP-1, HDMI-A-1
-        let is_conn = name
-            .rsplit('-')
-            .next()
-            .map(|s| s.chars().all(|c| c.is_ascii_digit()))
-            .unwrap_or(false)
-            && !name.starts_with("card")
-            && !name.starts_with("render");
+        // connectors end with -N where N is digit, e.g. eDP-1, HDMI-A-1;
+        // kernels ≥5.x prefix them with the card: card1-DP-2
+        let stripped = name
+            .strip_prefix("card")
+            .and_then(|r| r.split_once('-').map(|(_, c)| c))
+            .unwrap_or(&name);
+        let is_conn = !name.starts_with("render")
+            && stripped.contains('-')
+            && stripped
+                .rsplit('-')
+                .next()
+                .map(|s| s.chars().all(|c| c.is_ascii_digit()))
+                .unwrap_or(false);
         if !is_conn {
             continue;
         }
@@ -127,7 +132,7 @@ pub fn connectors() -> Vec<Connector> {
         modes.dedup();
         let edid = base.join("edid").exists();
         out.push(Connector {
-            name,
+            name: stripped.to_string(),
             status,
             modes,
             edid_present: edid,
