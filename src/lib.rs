@@ -1,251 +1,230 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-//! SigmaOS-direct-rendering-infrastructure: direct rendering infrastructure component model.
+//! SigmaOS-direct-rendering-infrastructure — DRM/KMS/GBM inventory.
 //!
-//! Real implementation: infrastructures, events, validation, deterministic storage.
-//! Replaces the placeholder stub.
+//! Enumerates /dev/dri devices, /sys/class/drm connectors + modes,
+//! GPU drivers (i915/amdgpu/nouveau), and mesa/vulkan ICD dirs.
 
 use std::collections::BTreeMap;
-use std::fmt;
+use std::path::Path;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Infrastructure {
-    pub id: String,
-    pub name: String,
-    pub kind: String,
-    pub detail: String,
+#[derive(Debug, Clone)]
+pub struct DrmDevice {
+    pub path: String,                // /dev/dri/card0
+    pub render_path: Option<String>, // /dev/dri/renderD128
+    pub driver: String,              // i915, amdgpu, nouveau, virtio_gpu
+    pub pci_address: Option<String>,
+    pub boot_vga: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Event {
-    pub id: String,
-    pub subject: String,
-    pub detail: String,
-    pub timestamp: u64,
+/// Resolve driver for a DRM device via sysfs device/driver symlink.
+pub fn device_driver(dev_name: &str) -> Option<String> {
+    // /sys/class/drm/<dev>/device/driver is a symlink to .../bus/pci/drivers/<name>
+    let link = format!("/sys/class/drm/{dev_name}/device/driver");
+    std::fs::read_link(&link)
+        .ok()
+        .map(|p| {
+            p.file_name()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        })
+        .filter(|s| !s.is_empty())
 }
 
-#[derive(Debug)]
-pub enum DirectRenderingInfrastructureError {
-    EmptyInfrastructureName,
-    DuplicateInfrastructure(String),
-    EmptyEventSubject,
-    Io(std::io::Error),
-    CorruptLine(usize),
+/// PCI address of a DRM device.
+pub fn device_pci(dev_name: &str) -> Option<String> {
+    let link = format!("/sys/class/drm/{dev_name}/device");
+    std::fs::canonicalize(&link)
+        .ok()
+        .and_then(|p| p.file_name().map(|s| s.to_string_lossy().into_owned()))
 }
 
-impl fmt::Display for DirectRenderingInfrastructureError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::EmptyInfrastructureName => write!(f, "infrastructure name must not be empty"),
-            Self::DuplicateInfrastructure(id) => write!(f, "duplicate infrastructure {:?}", id),
-            Self::EmptyEventSubject => write!(f, "event subject must not be empty"),
-            Self::Io(e) => write!(f, "io error: {e}"),
-            Self::CorruptLine(n) => write!(f, "corrupt store line {n}"),
-        }
-    }
-}
-
-impl std::error::Error for DirectRenderingInfrastructureError {}
-
-pub struct DirectRenderingInfrastructure {
-    pub name: String,
-    infrastructures: BTreeMap<String, Infrastructure>,
-    events: BTreeMap<String, Event>,
-}
-
-impl DirectRenderingInfrastructure {
-    pub fn new(name: impl Into<String>) -> Self {
-        Self {
-            name: name.into(),
-            infrastructures: BTreeMap::new(),
-            events: BTreeMap::new(),
-        }
-    }
-
-    pub fn add_infrastructure(
-        &mut self,
-        item: Infrastructure,
-    ) -> Result<(), DirectRenderingInfrastructureError> {
-        if item.name.trim().is_empty() {
-            return Err(DirectRenderingInfrastructureError::EmptyInfrastructureName);
-        }
-        let id = item.id.clone();
-        if self.infrastructures.contains_key(&id) {
-            return Err(DirectRenderingInfrastructureError::DuplicateInfrastructure(
-                id.clone(),
-            ));
-        }
-        self.infrastructures.insert(id, item);
-        Ok(())
-    }
-
-    pub fn infrastructure_count(&self) -> usize {
-        self.infrastructures.len()
-    }
-
-    pub fn get_infrastructure(&self, id: &str) -> Option<&Infrastructure> {
-        self.infrastructures.get(id)
-    }
-
-    pub fn add_event(&mut self, event: Event) -> Result<(), DirectRenderingInfrastructureError> {
-        if event.subject.trim().is_empty() {
-            return Err(DirectRenderingInfrastructureError::EmptyEventSubject);
-        }
-        self.events.insert(event.id.clone(), event);
-        Ok(())
-    }
-
-    pub fn event_count(&self) -> usize {
-        self.events.len()
-    }
-
-    pub fn get_event(&self, id: &str) -> Option<&Event> {
-        self.events.get(id)
-    }
-    /// Iterate all items in deterministic (id-sorted) order.
-    pub fn infrastructures(&self) -> impl Iterator<Item = &Infrastructure> {
-        self.infrastructures.values()
-    }
-
-    /// Iterate all events in deterministic (id-sorted) order.
-    pub fn events(&self) -> impl Iterator<Item = &Event> {
-        self.events.values()
-    }
-
-    /// Persist items and events to `path` in a tab-separated text format.
-    /// Field tabs/newlines are flattened to spaces on write.
-    pub fn save_to(&self, path: &std::path::Path) -> std::io::Result<()> {
-        let flat = |s: &str| s.replace(['\t', '\n', '\r'], " ");
-        let mut out = String::new();
-        for it in self.infrastructures.values() {
-            out.push_str(&format!(
-                "M\t{}\t{}\t{}\t{}\n",
-                flat(&it.id),
-                flat(&it.name),
-                flat(&it.kind),
-                flat(&it.detail)
-            ));
-        }
-        for e in self.events.values() {
-            out.push_str(&format!(
-                "E\t{}\t{}\t{}\t{}\n",
-                flat(&e.id),
-                flat(&e.subject),
-                flat(&e.detail),
-                e.timestamp
-            ));
-        }
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        std::fs::write(path, out)
-    }
-
-    /// Load items and events previously written by `save_to`.
-    /// Missing files yield an empty store; malformed lines are rejected.
-    pub fn load_from(path: &std::path::Path) -> Result<Self, DirectRenderingInfrastructureError> {
-        let mut store = Self::new("default");
-        let text = match std::fs::read_to_string(path) {
-            Ok(t) => t,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(store),
-            Err(e) => return Err(DirectRenderingInfrastructureError::Io(e)),
+/// Enumerate DRM card devices.
+pub fn drm_devices() -> Vec<DrmDevice> {
+    let mut out = Vec::new();
+    let Ok(rd) = std::fs::read_dir("/dev/dri") else {
+        return out;
+    };
+    let mut cards: Vec<String> = rd
+        .flatten()
+        .filter_map(|e| {
+            let n = e.file_name().to_string_lossy().into_owned();
+            if n.starts_with("card") && n[4..].chars().all(|c| c.is_ascii_digit()) {
+                Some(n)
+            } else {
+                None
+            }
+        })
+        .collect();
+    cards.sort_by_key(|c| c[4..].parse::<u32>().unwrap_or(0));
+    for card in cards {
+        let driver = device_driver(&card).unwrap_or_else(|| "unknown".into());
+        let pci = device_pci(&card);
+        let boot_vga = std::fs::read_to_string(format!("/sys/class/drm/{card}/device/boot_vga"))
+            .map(|s| s.trim() == "1")
+            .unwrap_or(false);
+        // find render node
+        let render = format!("renderD{}", &card[4..]);
+        let render_path = if Path::new(&format!("/dev/dri/{render}")).exists() {
+            Some(format!("/dev/dri/{render}"))
+        } else {
+            None
         };
-        for (lineno, line) in text.lines().enumerate() {
-            let bad = || DirectRenderingInfrastructureError::CorruptLine(lineno + 1);
-            let fields: Vec<&str> = line.split('\t').collect();
-            match fields.as_slice() {
-                ["M", id, name, kind, detail] => {
-                    store
-                        .add_infrastructure(Infrastructure {
-                            id: (*id).into(),
-                            name: (*name).into(),
-                            kind: (*kind).into(),
-                            detail: (*detail).into(),
-                        })
-                        .map_err(|_| bad())?;
+        out.push(DrmDevice {
+            path: format!("/dev/dri/{card}"),
+            render_path,
+            driver,
+            pci_address: pci,
+            boot_vga,
+        });
+    }
+    out
+}
+
+/// Connector info from sysfs.
+#[derive(Debug, Clone)]
+pub struct Connector {
+    pub name: String,           // eDP-1, HDMI-A-1
+    pub status: String,         // connected/disconnected/unknown
+    pub modes: Vec<(u32, u32)>, // (width, height)
+    pub edid_present: bool,
+}
+
+/// Enumerate connectors under /sys/class/drm.
+pub fn connectors() -> Vec<Connector> {
+    let mut out = Vec::new();
+    let Ok(rd) = std::fs::read_dir("/sys/class/drm") else {
+        return out;
+    };
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        // connectors end with -N where N is digit, e.g. eDP-1, HDMI-A-1
+        let is_conn = name
+            .rsplit('-')
+            .next()
+            .map(|s| s.chars().all(|c| c.is_ascii_digit()))
+            .unwrap_or(false)
+            && !name.starts_with("card")
+            && !name.starts_with("render");
+        if !is_conn {
+            continue;
+        }
+        let base = e.path();
+        let status = std::fs::read_to_string(base.join("status"))
+            .map(|s| s.trim().to_string())
+            .unwrap_or_else(|_| "unknown".into());
+        let mut modes = Vec::new();
+        if let Ok(mrd) = std::fs::read_dir(base.join("modes")) {
+            for m in mrd.flatten() {
+                let mn = m.file_name().to_string_lossy().into_owned();
+                // "1920x1080"
+                if let Some((w, h)) = mn.split_once('x') {
+                    if let (Ok(w), Ok(h)) = (w.parse(), h.parse()) {
+                        modes.push((w, h));
+                    }
                 }
-                ["E", id, subject, detail, ts] => {
-                    let timestamp = ts.parse::<u64>().map_err(|_| bad())?;
-                    store
-                        .add_event(Event {
-                            id: (*id).into(),
-                            subject: (*subject).into(),
-                            detail: (*detail).into(),
-                            timestamp,
-                        })
-                        .map_err(|_| bad())?;
-                }
-                _ => return Err(bad()),
             }
         }
-        Ok(store)
+        modes.sort();
+        modes.dedup();
+        let edid = base.join("edid").exists();
+        out.push(Connector {
+            name,
+            status,
+            modes,
+            edid_present: edid,
+        });
     }
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    out
+}
+
+/// GPU driver inventory.
+#[derive(Debug, Clone)]
+pub struct GpuInfo {
+    pub driver: String,
+    pub devices: Vec<DrmDevice>,
+    pub connectors: Vec<Connector>,
+}
+
+/// Mesa DRI driver dirs.
+pub fn mesa_drivers() -> Vec<String> {
+    let mut out = Vec::new();
+    for dir in [
+        "/usr/lib/x86_64-linux-gnu/dri",
+        "/usr/lib64/dri",
+        "/usr/lib/dri",
+    ] {
+        if let Ok(rd) = std::fs::read_dir(dir) {
+            for e in rd.flatten() {
+                let n = e.file_name().to_string_lossy().into_owned();
+                if n.ends_with("_dri.so") {
+                    out.push(n.trim_end_matches("_dri.so").to_string());
+                }
+            }
+            if !out.is_empty() {
+                break;
+            }
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// Vulkan ICD files.
+pub fn vulkan_icds() -> Vec<String> {
+    let mut out = Vec::new();
+    for dir in [
+        "/usr/share/vulkan/icd.d",
+        "/etc/vulkan/icd.d",
+        "/usr/local/share/vulkan/icd.d",
+    ] {
+        if let Ok(rd) = std::fs::read_dir(dir) {
+            for e in rd.flatten() {
+                let n = e.file_name().to_string_lossy().into_owned();
+                if n.ends_with(".json") {
+                    out.push(n);
+                }
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// Summary: count devices by driver.
+pub fn driver_summary(devices: &[DrmDevice]) -> BTreeMap<String, usize> {
+    let mut m = BTreeMap::new();
+    for d in devices {
+        *m.entry(d.driver.clone()).or_default() += 1;
+    }
+    m
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn sample_infrastructure(id: &str, name: &str) -> Infrastructure {
-        Infrastructure {
-            id: id.into(),
-            name: name.into(),
-            kind: "default".into(),
-            detail: String::new(),
+    #[test]
+    fn live_drm_scan() {
+        let devs = drm_devices();
+        // may be empty in VM without GPU — just ensure no panic
+        for d in &devs {
+            assert!(d.path.starts_with("/dev/dri/card"));
         }
     }
 
     #[test]
-    fn test_create() {
-        let m = DirectRenderingInfrastructure::new("DirectRenderingInfrastructure");
-        assert_eq!(m.name, "DirectRenderingInfrastructure");
-        assert_eq!(m.infrastructure_count(), 0);
-        assert_eq!(m.event_count(), 0);
+    fn connectors_parse() {
+        let cs = connectors();
+        for c in &cs {
+            assert!(!c.name.is_empty());
+        }
     }
 
     #[test]
-    fn test_add_infrastructure() {
-        let mut m = DirectRenderingInfrastructure::new("DirectRenderingInfrastructure");
-        m.add_infrastructure(sample_infrastructure("a1", "Alpha"))
-            .unwrap();
-        assert_eq!(m.infrastructure_count(), 1);
-        assert!(m.get_infrastructure("a1").is_some());
-    }
-
-    #[test]
-    fn test_empty_name_rejected() {
-        let mut m = DirectRenderingInfrastructure::new("DirectRenderingInfrastructure");
-        assert!(m
-            .add_infrastructure(sample_infrastructure("x", "   "))
-            .is_err());
-    }
-
-    #[test]
-    fn test_duplicate_rejected() {
-        let mut m = DirectRenderingInfrastructure::new("DirectRenderingInfrastructure");
-        m.add_infrastructure(sample_infrastructure("x", "One"))
-            .unwrap();
-        assert!(m
-            .add_infrastructure(sample_infrastructure("x", "Two"))
-            .is_err());
-    }
-
-    #[test]
-    fn test_event_validation() {
-        let mut m = DirectRenderingInfrastructure::new("DirectRenderingInfrastructure");
-        let bad = Event {
-            id: "e1".into(),
-            subject: "".into(),
-            detail: String::new(),
-            timestamp: 0,
-        };
-        assert!(m.add_event(bad).is_err());
-        let good = Event {
-            id: "e1".into(),
-            subject: "boot".into(),
-            detail: String::new(),
-            timestamp: 1,
-        };
-        m.add_event(good).unwrap();
-        assert_eq!(m.event_count(), 1);
+    fn mesa_dirs() {
+        let m = mesa_drivers();
+        // don't assert non-empty — may not have mesa
+        let _ = m.len();
     }
 }
