@@ -1,6 +1,6 @@
 ---
 name: sigmaos-direct-rendering-infrastructure-maintenance
-description: Maintain SigmaOS-direct-rendering-infrastructure (system): Direct Rendering Infrastructure
+description: "Maintain SigmaOS-direct-rendering-infrastructure (system): Direct Rendering Infrastructure"
 ---
 
 # SigmaOS-direct-rendering-infrastructure Maintenance & Parity Skill
