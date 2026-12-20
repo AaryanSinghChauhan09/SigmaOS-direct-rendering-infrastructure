@@ -1,4 +1,4 @@
-# AGENTS.md — SigmaOS-abs
+# AGENTS.md — SigmaOS-direct-rendering-infrastructure
 
 ## Build & Test
 
