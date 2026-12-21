@@ -4,7 +4,7 @@ Direct Rendering Infrastructure
 
 ## Overview
 
-`SigmaOS-direct-rendering-infrastructure` is a SigmaOS component repository. It follows the fleet-wide
+`SigmaOS-direct-rendering-infrastructure` — Direct Rendering Infrastructure. It follows the fleet-wide
 engineering principles: single responsibility, fail-fast errors, secure
 defaults, AAA-tested code, and SigmaOS identity only.
 
