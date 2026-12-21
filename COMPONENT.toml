@@ -7,7 +7,7 @@ description = "Direct Rendering Infrastructure"
 upstream = []
 
 [contract]
-provides = ["component"]
+provides = ["sigmaos-direct-rendering-infrastructure"]
 depends_on = []
 
 [maturity]
