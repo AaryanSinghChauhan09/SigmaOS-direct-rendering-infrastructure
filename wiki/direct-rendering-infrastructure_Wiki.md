@@ -4,7 +4,7 @@ Direct Rendering Infrastructure
 
 ## Component contract
 
-- **Provides:** component
+- **Provides:** `sigmaos-direct-rendering-infrastructure`
 - **Maturity:** Implemented
 - **Language:** rust
 
