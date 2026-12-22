@@ -4,7 +4,7 @@
 
 ## 1. Current Working Status
 
-- **Description:** Direct Rendering Infrastructure
+- **Description:** DRM/KMS/GBM inventory.
 - **Working State:** **Implemented & Tested**
 - **Component Metadata:** Name `SigmaOS-direct-rendering-infrastructure` · Version `0.1.0` · Kind `graphics` · Category `Graphics`
 - **Declared Maturity:** `Implemented` | **Active Registry (`COMPONENTS-ACTIVE.toml`):** No

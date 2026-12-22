@@ -1,6 +1,6 @@
 # SigmaOS-direct-rendering-infrastructure Component Wiki
 
-Direct Rendering Infrastructure
+DRM/KMS/GBM inventory.
 
 ## Component contract
 

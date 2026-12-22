@@ -1,6 +1,6 @@
 # SigmaOS-direct-rendering-infrastructure
 
-- **Description:** Direct Rendering Infrastructure
+- **Description:** DRM/KMS/GBM inventory.
 - **Language:** rust · **Maturity:** Implemented
 - **Implementation:** Rust crate — 2 source file(s), ~320 non-empty LOC
 - **Tests:** `tests/` present

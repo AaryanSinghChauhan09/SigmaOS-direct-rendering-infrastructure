@@ -7,7 +7,7 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 ## Current working status
 
 - **Component:** SigmaOS-direct-rendering-infrastructure
-- **Description:** Direct Rendering Infrastructure
+- **Description:** DRM/KMS/GBM inventory.
 - **Implementation:** Rust — 3 source file(s), ~330 LOC + 1 shell script(s), ~77 LOC
 - **Language:** rust · **Maturity:** Implemented
 - **Tests:** `tests/` present · **CI workflows:** 3

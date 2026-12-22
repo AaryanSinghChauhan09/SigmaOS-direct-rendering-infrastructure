@@ -1,10 +1,10 @@
 # SigmaOS-direct-rendering-infrastructure
 
-Direct Rendering Infrastructure
+DRM/KMS/GBM inventory.
 
 ## Overview
 
-`SigmaOS-direct-rendering-infrastructure` — Direct Rendering Infrastructure. It follows the fleet-wide
+`SigmaOS-direct-rendering-infrastructure` — DRM/KMS/GBM inventory.. It follows the fleet-wide
 engineering principles: single responsibility, fail-fast errors, secure
 defaults, AAA-tested code, and SigmaOS identity only.
 

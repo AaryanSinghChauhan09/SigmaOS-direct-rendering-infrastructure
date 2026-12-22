@@ -3,7 +3,7 @@ name = "SigmaOS-direct-rendering-infrastructure"
 tier = 2
 stability = "beta"
 language = "rust"
-description = "Direct Rendering Infrastructure"
+description = "DRM/KMS/GBM inventory."
 upstream = []
 
 [contract]
